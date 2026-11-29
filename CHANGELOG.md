@@ -6,6 +6,8 @@ heading matches the pushed tag.
 
 ## [Unreleased]
 ### Added
+- Storage limits: each machine's `/workspace` is measured against its `storageGiB`; it is
+  warned when full and stopped (files kept) when it goes more than 10% over.
 - A free AI helper on your own server: "Describe your lab" can use Ollama (or any
   OpenAI-compatible service) with `CYBERLAB_AI_PROVIDER=openai-compatible`.
 - Sign in with GitHub, Google, GitLab or Microsoft: a button appears for each provider

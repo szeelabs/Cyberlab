@@ -1107,3 +1107,26 @@ def test_network_segments_isolate_and_a_pivot_bridges_them(client):
         destroy_all(client, ws, envs)
     left = docker("network", "ls", "--format", "{{.Name}}").stdout
     assert "-lab-dmz" not in left and "-lab-internal" not in left, left
+
+
+def test_storage_limit_on_real_container(client):
+    """A machine that writes far past its storageGiB is measured and stopped."""
+    from cyberlab.diskwatch import check_once
+
+    small = LAB.replace("lab-pair", "it-disk").split("    - {name: beta")[0]
+    ws, (env,) = provision(client, small, "it-disk")  # storageGiB: 1
+    name = env["resources"]["container"]
+    app = client.app
+    try:
+        with app.state.db.new_session() as db:
+            (c,) = check_once(db, app.state.provider)
+        assert c.action == "ok" and c.used_bytes < 50 * 1024**2
+        rc, out = sh(name, "head -c 1300M /dev/zero > /workspace/big.bin && echo done")
+        assert "done" in out, out
+        with app.state.db.new_session() as db:
+            (c,) = check_once(db, app.state.provider)
+        assert c.used_bytes >= 1300 * 1024**2 and c.action == "stop", c
+        r = client.get(f"/v1/workspaces/{ws}/environments", headers=auth()).json()
+        assert r[0]["state"] == "stopped" and "limit" in r[0]["lastError"]
+    finally:
+        destroy_all(client, ws, [env])

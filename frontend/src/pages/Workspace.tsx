@@ -285,6 +285,11 @@ function EnvironmentsTab({ id, envs, error, reload }: { id: string; envs: Enviro
                       <Pill kind={e.state}>{e.state}</Pill>
                       {e.progress && <div className="small muted">{e.progress}…</div>}
                       {e.lastError && <div className="small" style={{ color: "var(--bad)" }}>{e.lastError}</div>}
+                      {e.resources?.storage && (
+                        <div className={`small ${e.resources.storage.over ? "" : "muted"}`} style={e.resources.storage.over ? { color: "var(--bad)" } : undefined}>
+                          storage: {(e.resources.storage.usedBytes / 2 ** 30).toFixed(1)} of {(e.resources.storage.limitBytes / 2 ** 30).toFixed(0)} GiB
+                        </div>
+                      )}
                     </td>
                     <td className="small">
                       {e.toolPacks.length ? e.toolPacks.join(", ") : <span className="muted">base only</span>}

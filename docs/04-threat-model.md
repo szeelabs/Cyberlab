@@ -51,7 +51,9 @@ attacker (tool images).
 ## Known gaps (honest list)
 * Rate limiting is per server process (in memory); several processes each enforce their own
   share. A shared store would be needed for one global limit.
-* Storage size (`storageGiB`) is not enforced on Docker's default storage driver yet.
+* Storage size (`storageGiB`) is measured every 10 minutes and a machine far over it is
+  stopped, but it is not a hard disk quota: between two checks a program can write past it.
+  The server's disk is still shared; keep free space and the total storage quota sensible.
 * JWKS path implemented but only the HS256 path is covered by automated tests.
 * Egress proxy: TLS SNI is not compared with the CONNECT hostname, so a client could use
   domain fronting through an allowed CDN host. Mitigation would need TLS inspection.

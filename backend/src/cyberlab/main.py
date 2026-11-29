@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from cyberlab import __version__, autosnap, migrations, reaper
+from cyberlab import __version__, autosnap, diskwatch, migrations, reaper
 from cyberlab.api.architect import router as architect_router
 from cyberlab.api.bundles import router as bundles_router
 from cyberlab.api.classes import router as classes_router
@@ -249,6 +250,13 @@ def reap_now(app: FastAPI) -> list:
         if store is not None:
             for name in autosnap.run_daily(db, provider, store, settings):
                 log.info("daily snapshot: %s", name)
+        every = settings.storage_check_interval_seconds
+        last = getattr(app.state, "storage_checked_at", None)
+        if every and (last is None or time.monotonic() - last >= every):
+            app.state.storage_checked_at = time.monotonic()
+            for c in diskwatch.check_once(db, provider):
+                if c.action != "ok":
+                    log.info("storage: %s %s (%d bytes)", c.action, c.name, c.used_bytes)
         return actions
 
 

@@ -114,6 +114,7 @@ against a real cloud provider account (none was created).
 | TTL | Environments get `expiresAt` from `ttlHours` at provisioning; once expired they are **destroyed** (running or stopped) | |
 | Ephemeral | `ephemeral: true` environments are destroyed **with their workspace data** when idle or expired | |
 | Operation | Runs every `CYBERLAB_REAPER_INTERVAL_SECONDS` (default 60, 0 = off) inside the server, or `cyberlab reaper run-once`. Failures are recorded and retried next run; every action is audited as `system:reaper`; the last destroy in a workspace removes its networks | `main.py`, `cli.py` |
+| Storage limits | Every `CYBERLAB_STORAGE_CHECK_INTERVAL_SECONDS` (default 600, 0 = off) the reaper loop measures each running machine's `/workspace` (`du` inside it). Over `storageGiB`: a warning on the machine (audited once, `environment.storage_warning`); over it by more than 10%: the machine is **stopped**, files kept (audited `environment.stop`, reason `storage`, actor `system:storage`). The web app shows "storage: X of Y GiB". A *measured* limit, not a hard quota: a program can briefly write past it between checks. Tested with a fake provider and on real Docker (a 1 GiB machine writing 1.3 GiB is stopped) | `diskwatch.py`, `execution/docker.py`, `main.py`, `pages/Workspace.tsx` |
 | Data | Migration `0002` adds `last_activity_at` and `expires_at` (existing environments count as active at upgrade time) | `migrations/versions/0002_*` |
 
 ## Implemented (Phase 4, step 2 — live quotas and rate limiting)
@@ -313,7 +314,6 @@ are known; they are **not** committed to the repository (each CyberLab owner set
 |---|---|
 | Tools without a distro package (ZAP, Volatility 3, Trivy, Grype, osquery): need vendor installs with pinned checksums | 2 |
 | Image vulnerability scanning, SBOMs, signing, publishing to ghcr.io; cleanup of old images | 2 |
-| Storage size limits (`storageGiB` is validated but not enforced by Docker) | 3 |
 | Encryption key rotation | 3-4 |
 | AI Lab Architect extras: reading program logs inside machines; scoring Claude on the evaluation set (needs a key) | 5 |
 | Remote desktop extras: resizing the screen to the browser, sound, a fuller desktop (panel, file manager) | 6 |
