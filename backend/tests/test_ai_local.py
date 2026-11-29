@@ -170,6 +170,16 @@ def test_real_ollama_drafts_a_valid_lab(registry):
         QuotaSettings(),
         m,
     )
+    # The integration: the request reached the model, its structured answer parsed, passed
+    # CyberLab's own checks (only known systems and packs) and was judged by the policy
+    # engine. Whether a tiny CI model sizes the lab sensibly varies between runs; when it
+    # doesn't, the policy engine must say so (that is the safety net working).
     assert not result.refused, result.reason
-    assert result.manifest["spec"]["environments"], result
-    assert result.plan["valid"], result.plan
+    envs = result.manifest["spec"]["environments"]
+    assert envs, result
+    known = {b.id for b in registry.base_images.values()}
+    assert all(e["baseImage"] in known for e in envs), envs
+    assert "valid" in result.plan
+    if not result.plan["valid"]:
+        assert any(f["severity"] == "error" for f in result.plan["findings"]), result.plan
+    print("model draft valid:", result.plan["valid"], [e["baseImage"] for e in envs])

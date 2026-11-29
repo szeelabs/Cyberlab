@@ -865,7 +865,12 @@ def test_intermediate_and_advanced_labs_end_to_end(client):
             "sleep 0.5; done"
         )
         assert "unreachable" in run("curl -s -m 3 http://vault/ || echo unreachable")
-        home = run('curl -s "http://jump/preview?url=http://vault/"')
+        # vault answers once its practice program has read its config; give it a moment
+        home = run(
+            "for i in $(seq 1 60); do "
+            'out=$(curl -s "http://jump/preview?url=http://vault/"); '
+            'case "$out" in *"CL{"*) echo "$out"; break;; esac; sleep 0.5; done'
+        )
         found = run(
             'for p in $(seq 8000 8099); do echo -n "$p "; '
             'curl -s "http://jump/preview?url=http://vault:$p/" | head -1; done '
