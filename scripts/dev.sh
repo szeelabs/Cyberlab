@@ -17,9 +17,47 @@ REBUILD=0
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 
-if ! command -v cyberlab >/dev/null 2>&1; then
-  say "Installing the CyberLab backend (Python)"
-  python3 -m pip install --quiet -e "$ROOT/backend"
+# Python: use one that already has CyberLab, else a private environment in .venv (works
+# even where the system Python has no pip, e.g. Debian/Ubuntu without python3-pip).
+PY=python3
+# A Python that already has CyberLab (e.g. the Codespace's own, set up when it was created).
+for cand in python3 /usr/local/python/current/bin/python3 /usr/local/bin/python3; do
+  if command -v "$cand" >/dev/null 2>&1 && "$cand" -c 'import cyberlab, uvicorn' 2>/dev/null; then
+    PY="$cand"
+    break
+  fi
+done
+if [[ "$PY" == python3 ]] && ! command -v python3 >/dev/null 2>&1; then
+  echo "Python 3.11 or newer is needed: sudo apt-get install -y python3 python3-venv" >&2
+  exit 1
+fi
+if [[ "$PY" == python3 ]] && ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  echo "CyberLab needs Python 3.11 or newer; this is $(python3 --version)." >&2
+  exit 1
+fi
+if ! "$PY" -c 'import cyberlab, uvicorn' 2>/dev/null; then
+  VENV="$ROOT/.venv"
+  if [[ ! -x "$VENV/bin/python" ]] || ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
+    rm -rf "$VENV"
+    if ! python3 -m venv "$VENV" >/dev/null 2>&1; then
+      rm -rf "$VENV"
+      if command -v apt-get >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        say "Installing Python's environment tool (python3-venv)"
+        sudo apt-get update -qq
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv python3-pip >/dev/null
+        python3 -m venv "$VENV"
+      else
+        echo "Python can't create environments here. Run: sudo apt-get install -y python3-venv" >&2
+        exit 1
+      fi
+    fi
+  fi
+  PY="$VENV/bin/python"
+  if ! "$PY" -c 'import cyberlab, uvicorn' 2>/dev/null; then
+    say "Installing the CyberLab backend (Python, about a minute the first time)"
+    "$PY" -m pip install --quiet --upgrade pip
+    "$PY" -m pip install --quiet -e "$ROOT/backend"
+  fi
 fi
 
 if [[ $REBUILD == 1 || ! -f "$ROOT/frontend/dist/index.html" ]]; then
@@ -47,4 +85,4 @@ export CYBERLAB_SNAPSHOT_DIR="${CYBERLAB_SNAPSHOT_DIR:-$ROOT/cyberlab-data/snaps
 
 say "CyberLab is starting: open http://127.0.0.1:$PORT/app/  (Ctrl+C to stop)"
 cd "$ROOT/backend"
-exec python3 -m uvicorn --factory cyberlab.main:app_factory --host 127.0.0.1 --port "$PORT"
+exec "$PY" -m uvicorn --factory cyberlab.main:app_factory --host 127.0.0.1 --port "$PORT"
