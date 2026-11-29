@@ -93,6 +93,7 @@ Next time, open github.com/codespaces, start the same Codespace, and run
 | A machine shows **failed** | Usually a download problem | Click **What's wrong?** on it; it explains and suggests a fix |
 | "Open in Browser" never appeared | The notification was missed | Ports tab → port 8000 → globe icon → add `/app/` |
 | The page says the web app isn't built | The first build didn't finish | Run `./scripts/dev.sh --rebuild` |
+| `Read timed out` / `No matching distribution` while installing | The Codespace can't download Python packages right now | Run `./scripts/dev.sh --image`: it uses the ready-made CyberLab image instead (it also does this by itself when Docker is running). Still stuck: restart the Codespace (github.com/codespaces → **…** → **Stop codespace**, then open it again) |
 
 ## Want to run it on your own server instead?
 See [own-server.md](own-server.md): CyberLab can run machines on a Linux server you own,

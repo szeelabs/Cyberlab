@@ -4,6 +4,10 @@
 #
 #   ./scripts/dev.sh            # start
 #   ./scripts/dev.sh --rebuild  # rebuild the web app first
+#   ./scripts/dev.sh --image    # run the ready-made image (ghcr.io/szeelabs/cyberlab) with
+#                               # Docker: no Python or Node.js downloads at all
+#
+# If Python's packages can't be downloaded and Docker works, it uses the ready-made image.
 #
 # Development mode has NO sign-in: anyone who can reach the server is the owner. That's why
 # it only listens on 127.0.0.1 (this machine). In a Codespace, the port is forwarded to you
@@ -13,9 +17,39 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${PORT:-8000}"
 REBUILD=0
-[[ "${1:-}" == "--rebuild" ]] && REBUILD=1
+USE_IMAGE=0
+case "${1:-}" in
+  --rebuild) REBUILD=1 ;;
+  --image) USE_IMAGE=1 ;;
+  "") ;;
+  *) echo "unknown option: $1 (use --rebuild or --image)" >&2; exit 2 ;;
+esac
+DEV_IMAGE="${CYBERLAB_DEV_IMAGE:-ghcr.io/szeelabs/cyberlab:main}"
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+
+# The ready-made image: CyberLab without installing anything here. Lab machines run on this
+# machine's Docker. Listens on 127.0.0.1 only (no sign-in in development mode).
+run_image() {
+  say "Downloading the ready-made CyberLab image ($DEV_IMAGE)"
+  if ! docker pull -q "$DEV_IMAGE" >/dev/null 2>&1 \
+    && ! docker image inspect "$DEV_IMAGE" >/dev/null 2>&1; then  # an earlier download is fine too
+    echo "Could not download $DEV_IMAGE either. Check the internet connection, or restart" >&2
+    echo "the Codespace (github.com/codespaces: ... > Stop codespace, then open it again)." >&2
+    exit 1
+  fi
+  docker rm -f cyberlab-dev >/dev/null 2>&1 || true
+  say "CyberLab is starting: open http://127.0.0.1:$PORT/app/  (Ctrl+C to stop)"
+  exec docker run --rm --name cyberlab-dev -p "127.0.0.1:$PORT:8000" \
+    -e CYBERLAB_ENVIRONMENT=development -e CYBERLAB_AUTH_MODE=dev \
+    -v /var/run/docker.sock:/var/run/docker.sock -v cyberlab-dev-data:/data \
+    --security-opt no-new-privileges "$DEV_IMAGE"
+}
+
+if [[ $USE_IMAGE == 1 ]]; then
+  docker info >/dev/null 2>&1 || { echo "--image needs Docker, and Docker isn't running here." >&2; exit 1; }
+  run_image
+fi
 
 # Python: use one that already has CyberLab, else a private environment in .venv (works
 # even where the system Python has no pip, e.g. Debian/Ubuntu without python3-pip).
@@ -59,6 +93,11 @@ if ! "$PY" -c 'import cyberlab, uvicorn' 2>/dev/null; then
     export PIP_DEFAULT_TIMEOUT="${PIP_DEFAULT_TIMEOUT:-60}" PIP_RETRIES="${PIP_RETRIES:-10}"
     "$PY" -m pip install --quiet --upgrade pip || true  # the bundled pip also works
     if ! "$PY" -m pip install --quiet -e "$ROOT/backend"; then
+      if docker info >/dev/null 2>&1; then
+        echo >&2
+        echo "Python's packages couldn't be downloaded; trying the ready-made image instead." >&2
+        run_image
+      fi
       echo >&2
       echo "Could not download CyberLab's Python packages (pypi.org didn't answer in time)." >&2
       echo "Check the connection:  curl -sS -m 30 -o /dev/null -w '%{http_code}\\n' https://pypi.org/simple/pip/" >&2

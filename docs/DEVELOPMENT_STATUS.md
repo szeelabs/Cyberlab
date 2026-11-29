@@ -254,6 +254,7 @@ are known; they are **not** committed to the repository (each CyberLab owner set
 | Installer | `sudo ./scripts/install.sh`: installs Docker from the distribution if missing, builds CyberLab's image from the checkout, keeps data in the `cyberlab-data` volume, restarts with the server. Private mode listens on 127.0.0.1 only (development sign-in, for SSH tunnels). `--domain` + Supabase values: production mode behind Caddy with automatic HTTPS, CyberLab reachable only through Caddy; refused without sign-in. Settings in `/etc/cyberlab/cyberlab.env` (mode 600). `--mirror`, `--uninstall`, `--purge` | `scripts/install.sh`, `Dockerfile`, `.dockerignore` |
 | Tests | CI job `installer` on a fresh Ubuntu runner: private install, web app, a real lab started through the API, rerun keeps data, public mode (HTTPS with a local certificate, 401 without a token, not reachable around Caddy, settings file mode 600), refusal without sign-in, uninstall with purge | `.github/workflows/ci.yml` |
 | Guide | `docs/guides/install.md` | |
+| Ready-made image | Workflow `image`: every pull request builds CyberLab's image and checks it (starts, `/healthz`, the web app, the lab catalog); every push to `main` publishes `ghcr.io/szeelabs/cyberlab:main` and `:sha-<commit>` for amd64 and arm64, version tags also `:<version>` and `:latest`. `install.sh --prebuilt` / `--image NAME` downloads instead of building (falls back to a copy already on the server; tested in the `installer` job with a local image). `dev.sh --image` runs it in a Codespace, and `dev.sh` switches to it by itself when Python's packages can't be downloaded (tested with a stand-in image: `--image`, the automatic switch, and a missing image). **The first real publish happens on the first push to `main` after this change; until then `--prebuilt` has nothing to download.** GitHub may create the package as private: the repository owner makes it public once (package settings → Change visibility) | `.github/workflows/image.yml`, `Dockerfile`, `scripts/install.sh`, `scripts/dev.sh` |
 
 ## Implemented (Phase 9, step 1 — stronger isolation)
 | Area | What works | Where |
@@ -317,7 +318,7 @@ are known; they are **not** committed to the repository (each CyberLab owner set
 | Image vulnerability scanning, SBOMs, signing, publishing to ghcr.io; cleanup of old images | 2 |
 | AI Lab Architect extras: reading program logs inside machines; scoring Claude on the evaluation set (needs a key) | 5 |
 | Remote desktop extras: resizing the screen to the browser, sound, a fuller desktop (panel, file manager) | 6 |
-| Container images published to a registry (ghcr.io; the installer builds locally instead); a project website; a public demo | 7 |
+| A project website; a public demo | 7 |
 | An AI security pack | later |
 
 ## Known issues

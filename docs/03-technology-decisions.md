@@ -94,6 +94,18 @@ calls Supabase's documented REST endpoints directly instead of adding `supabase-
 and the CSP stays a single allowed address). Tokens live in sessionStorage for the tab only.
 Only the public URL and publishable key are configured; no Supabase secret is ever needed.
 
+## A ready-made image on ghcr.io, built and checked by CI
+* **Why:** installing from source downloads hundreds of Python and Node.js packages; on a
+  slow or flaky network (seen in a real Codespace: PyPI timing out) that fails before a
+  learner sees anything. One image download is simpler and more reliable.
+* **Where:** GitHub's container registry, free for public repositories, next to the code.
+  The workflow uses only the repository's own `GITHUB_TOKEN`; no extra secret.
+* **What is published:** `:main` and `:sha-<commit>` from `main`, `:<version>` and `:latest`
+  from version tags, for amd64 and arm64. Pull requests build and smoke-test it but never
+  publish.
+* **Building stays the default** for `install.sh`, so a server needs nothing but this
+  repository; `--prebuilt` is opt-in until the published image has a track record.
+
 ## Rejected / deferred
 * **Kubernetes now:** too heavy for the free-first target and impossible locally on this
   machine. A Kubernetes adapter can come later behind `ProviderAdapter`.

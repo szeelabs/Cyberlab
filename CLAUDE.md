@@ -149,6 +149,8 @@ from any ISO (`vm-host`, QEMU/KVM, boot media from a link) for Predator-OS/Andro
 **Classroom mode** (Phase 8 step 5): classes with join codes, live roster, reset. **Shared labs**
 (step 4): import/share/download lab files. **Segments + pivoting lab** (step 6). 11 labs.
 Background creation with progress; Penetration Testing pack. Sign in with GitHub/Google;
-free AI helper via Ollama (`openai-compatible`); storage limits; snapshot key change. Claude's own list is done; remaining
+free AI helper via Ollama (`openai-compatible`); storage limits; snapshot key change (PR #28).
+Ready-made image `ghcr.io/szeelabs/cyberlab` (workflow `image`; `install.sh --prebuilt`,
+`dev.sh --image`). Claude's own list is done; remaining
 items are the user's (Cisco download, sign-up test, hosting).
 Details: `docs/DEVELOPMENT_STATUS.md`.
