@@ -5,6 +5,11 @@ with `0.`, anything may still change. The release workflow publishes the section
 heading matches the pushed tag.
 
 ## [Unreleased]
+### Fixed
+- `./scripts/dev.sh` works where the system Python has no pip: it uses the Codespace's own
+  Python if it has CyberLab, otherwise sets up a private `.venv` (installing python3-venv
+  with sudo when needed).
+
 ### Added
 - Change the snapshot encryption key safely: old keys stay readable, and
   `cyberlab snapshots rekey` moves every snapshot to the new key (and encrypts snapshots
