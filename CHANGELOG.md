@@ -6,6 +6,9 @@ heading matches the pushed tag.
 
 ## [Unreleased]
 ### Added
+- Change the snapshot encryption key safely: old keys stay readable, and
+  `cyberlab snapshots rekey` moves every snapshot to the new key (and encrypts snapshots
+  taken before encryption was turned on).
 - Storage limits: each machine's `/workspace` is measured against its `storageGiB`; it is
   warned when full and stopped (files kept) when it goes more than 10% over.
 - A free AI helper on your own server: "Describe your lab" can use Ollama (or any

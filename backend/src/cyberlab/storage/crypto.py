@@ -64,6 +64,15 @@ def key_id(key: bytes) -> bytes:
     return hashlib.sha256(key).digest()[:8]
 
 
+def file_key_id(path: Path) -> bytes | None:
+    """The key id in an encrypted file's header, or None if it isn't one."""
+    with open(path, "rb") as f:
+        header = f.read(HEADER)
+    if len(header) != HEADER or not header.startswith(MAGIC):
+        return None
+    return header[len(MAGIC) : len(MAGIC) + 8]
+
+
 def _nonce(prefix: bytes, counter: int, last: bool) -> bytes:
     if counter > MAX_CHUNKS:
         raise ValueError("file too large to encrypt")

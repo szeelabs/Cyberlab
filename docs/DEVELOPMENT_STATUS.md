@@ -85,6 +85,7 @@ installs verified on Ubuntu 24.04 locally; every pack on Ubuntu and Debian is bu
 | Area | What works | Where |
 |---|---|---|
 | Encryption | With `CYBERLAB_SNAPSHOT_ENCRYPTION_KEY` set (generate: `python -m cyberlab.storage.keygen`), every snapshot is encrypted **before** it is stored: AES-256-GCM in 1 MiB chunks (STREAM construction), header authenticated, so tampering, truncation, reordering and splicing are detected; the wrong key gives a clear error; only fully verified plaintext is ever written out | `storage/crypto.py` |
+| Key change | New key in `CYBERLAB_SNAPSHOT_ENCRYPTION_KEY`, old ones in `CYBERLAB_SNAPSHOT_OLD_ENCRYPTION_KEYS`: old snapshots stay readable (the key is picked by the id in each file's header), new ones use the new key. `cyberlab snapshots rekey [--dry-run]` re-encrypts every snapshot still on an old key, and encrypts ones taken before encryption was turned on: decrypt, compare with the SHA-256 recorded at creation, encrypt, store, read back and check again; audited (`snapshot.rekey`); failures (unknown key, checksum mismatch) are reported and leave the stored file untouched. Tested end to end (no key → key A → key B, old key then removed, everything restores) | `storage/rekey.py`, `storage/__init__.py`, `cli.py`, `tests/test_rekey.py` |
 | S3 store | `CYBERLAB_SNAPSHOT_STORE=s3` stores snapshots in any S3-compatible service (AWS S3, Cloudflare R2, Backblaze B2, MinIO) with streaming multipart transfers. **Refuses to start without an encryption key**: snapshots never leave the server unencrypted | `storage/__init__.py` |
 | Status | `GET /v1/system/storage` reports the store, whether it is encrypted, and CONNECTED / NOT CONNECTED | `api/snapshots.py` |
 | Safety | Restoring a snapshot that lives in a different store than the one configured gives a clear error | |
@@ -314,7 +315,6 @@ are known; they are **not** committed to the repository (each CyberLab owner set
 |---|---|
 | Tools without a distro package (ZAP, Volatility 3, Trivy, Grype, osquery): need vendor installs with pinned checksums | 2 |
 | Image vulnerability scanning, SBOMs, signing, publishing to ghcr.io; cleanup of old images | 2 |
-| Encryption key rotation | 3-4 |
 | AI Lab Architect extras: reading program logs inside machines; scoring Claude on the evaluation set (needs a key) | 5 |
 | Remote desktop extras: resizing the screen to the browser, sound, a fuller desktop (panel, file manager) | 6 |
 | Container images published to a registry (ghcr.io; the installer builds locally instead); a project website; a public demo | 7 |

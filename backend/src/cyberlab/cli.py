@@ -152,6 +152,37 @@ def _cmd_reaper(args: argparse.Namespace) -> int:
     return 0 if all(a.ok for a in actions) else 1
 
 
+def _cmd_snapshots_rekey(args: argparse.Namespace) -> int:
+    from pathlib import Path as _Path
+
+    from cyberlab.db import Database
+    from cyberlab.storage import EncryptedSnapshotStore, build_store
+    from cyberlab.storage.rekey import rekey
+
+    settings = get_settings()
+    store = build_store(settings)
+    if not isinstance(store, EncryptedSnapshotStore):
+        print(
+            "snapshot encryption is off: set CYBERLAB_SNAPSHOT_ENCRYPTION_KEY first "
+            "(make one with: python -m cyberlab.storage.keygen)",
+            file=sys.stderr,
+        )
+        return 2
+    with Database(settings.database_url).new_session() as db:
+        r = rekey(db, store, _Path(settings.snapshot_dir) / ".tmp", dry_run=args.dry_run)
+    would = "to do, " if args.dry_run else ""
+    print(f"{would}re-encrypted with the new key: {len(r.rekeyed)}")
+    print(f"{would}encrypted for the first time: {len(r.encrypted)}")
+    print(f"already on the new key: {len(r.current)}")
+    for sid, why in r.skipped:
+        print(f"skipped {sid}: {why}")
+    for sid, why in r.failed:
+        print(f"FAILED  {sid}: {why}", file=sys.stderr)
+    if r.ok and not args.dry_run and settings.snapshot_old_encryption_keys is not None:
+        print("every snapshot is on the new key: you can remove the old key from the settings")
+    return 0 if r.ok else 1
+
+
 def _cmd_registry(args: argparse.Namespace) -> int:
     reg = load_registry(Path(args.registry) if args.registry else get_settings().registry_dir)
     for cat in reg.categories.values():
@@ -242,6 +273,14 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("reaper", help="enforce idle timeouts, TTLs and ephemeral cleanup")
     rsub = rp.add_subparsers(dest="reaper_command", required=True)
     rsub.add_parser("run-once", help="run the reaper once now").set_defaults(func=_cmd_reaper)
+
+    sn = sub.add_parser("snapshots", help="snapshot storage tools")
+    snsub = sn.add_subparsers(dest="snapshots_command", required=True)
+    rk = snsub.add_parser(
+        "rekey", help="re-encrypt snapshots with the current key (after changing it)"
+    )
+    rk.add_argument("--dry-run", action="store_true", help="only check and count")
+    rk.set_defaults(func=_cmd_snapshots_rekey)
 
     r = sub.add_parser("registry", help="list registry contents")
     r.set_defaults(func=_cmd_registry)

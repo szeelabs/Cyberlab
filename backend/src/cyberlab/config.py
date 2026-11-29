@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     # 32-byte key (base64 or hex). When set, snapshots are encrypted (AES-256-GCM) before
     # they are stored. Required for S3. Generate one: python -m cyberlab.storage.keygen
     snapshot_encryption_key: SecretStr | None = None
+    # Earlier keys (comma-separated), still readable during a key change; see
+    # `cyberlab snapshots rekey`. Remove them once rekey reports everything done.
+    snapshot_old_encryption_keys: SecretStr | None = None
     s3_bucket: str | None = None
     s3_prefix: str = "cyberlab-snapshots"
     s3_endpoint_url: str | None = None  # e.g. https://<account>.r2.cloudflarestorage.com
@@ -197,6 +200,23 @@ class Settings(BaseSettings):
             from cyberlab.storage.crypto import parse_key
 
             parse_key(self.snapshot_encryption_key.get_secret_value())  # fail fast if malformed
+        if self.snapshot_old_encryption_keys is not None:
+            if self.snapshot_encryption_key is None:
+                raise ValueError(
+                    "CYBERLAB_SNAPSHOT_OLD_ENCRYPTION_KEYS needs CYBERLAB_SNAPSHOT_ENCRYPTION_KEY "
+                    "(the new key)"
+                )
+            from cyberlab.storage.crypto import parse_key
+
+            for k in self.snapshot_old_encryption_keys.get_secret_value().split(","):
+                if k.strip():
+                    try:
+                        parse_key(k)
+                    except ValueError:
+                        raise ValueError(
+                            "CYBERLAB_SNAPSHOT_OLD_ENCRYPTION_KEYS: every key must be 32 bytes, "
+                            "as base64 or 64 hex characters, separated by commas"
+                        ) from None
         if self.environment == "production" and self.vm_media_allow_private:
             raise ValueError("CYBERLAB_VM_MEDIA_ALLOW_PRIVATE is not allowed in production")
         if self.environment == "production" and self.egress_allow_private:
