@@ -1,0 +1,93 @@
+name: image
+
+# The ready-made CyberLab image (API + web app), ghcr.io/szeelabs/cyberlab.
+#
+# * pull requests: build it and check that it starts and serves the web app (nothing is
+#   published);
+# * main: the same check, then publish :main (and :sha-<commit>) for amd64 and arm64;
+# * version tags (v1.2.3): also publish :1.2.3 and :latest.
+#
+# Publishing to GitHub's container registry is free for public repositories. Nothing is
+# deployed anywhere: people choose to download the image (scripts/install.sh --prebuilt).
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/szeelabs/cyberlab
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write  # only used when publishing (not on pull requests)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build for this machine (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: cyberlab:test
+          build-args: BASE=mirror.gcr.io/library
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: It starts and serves the API and the web app
+        run: |
+          docker run -d --name cl -p 127.0.0.1:8000:8000 \
+            -e CYBERLAB_ENVIRONMENT=development -e CYBERLAB_AUTH_MODE=dev \
+            -e CYBERLAB_EXECUTION_PROVIDER=none cyberlab:test
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/healthz | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:8000/app/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:8000/v1/labs | grep -q linux-first-steps
+          # it runs as the image says: the labs and registry ship inside it
+          docker exec cl test -f /opt/cyberlab/frontend/dist/index.html
+          docker rm -f cl
+
+      - name: Image names
+        if: github.event_name == 'push'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - uses: docker/setup-qemu-action@v3
+        if: github.event_name == 'push'
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (amd64 + arm64)
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: BASE=mirror.gcr.io/library
+          cache-from: type=gha

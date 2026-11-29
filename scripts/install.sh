@@ -5,11 +5,14 @@
 #   sudo ./scripts/install.sh --domain lab.example.org \
 #        --supabase-url https://xxxx.supabase.co --supabase-key sb_publishable_...
 #                                                  # public, with HTTPS and real sign-in
+#   sudo ./scripts/install.sh --prebuilt           # download the ready-made image instead of
+#                                                  # building it (ghcr.io/szeelabs/cyberlab)
 #   sudo ./scripts/install.sh --uninstall          # stop and remove (keeps your data)
 #   sudo ./scripts/install.sh --uninstall --purge  # ...and delete all CyberLab data
 #
-# Run it again after `git pull` to update. It builds CyberLab from this folder; nothing is
-# downloaded from anywhere except Docker images and the distribution's own packages.
+# Run it again after `git pull` to update. It builds CyberLab from this folder (or, with
+# --prebuilt / --image REF, downloads the published image); nothing else is downloaded
+# except Docker images and the distribution's own packages.
 #
 # What it does: installs Docker if missing (from the distribution's packages), builds the
 # CyberLab image, keeps your data in the Docker volume "cyberlab-data", and starts CyberLab
@@ -32,11 +35,13 @@ NAME=cyberlab
 PROXY=cyberlab-proxy
 NET=cyberlab-web
 IMAGE=cyberlab:local
+PREBUILT=""  # an image to download instead of building, e.g. ghcr.io/szeelabs/cyberlab:main
+PUBLISHED=ghcr.io/szeelabs/cyberlab:main
 CADDY_IMAGE=docker.io/library/caddy:2
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit "${1:-0}"; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -45,6 +50,8 @@ while [[ $# -gt 0 ]]; do
     --supabase-url) SUPABASE_URL="${2:?}"; shift 2 ;;
     --supabase-key) SUPABASE_KEY="${2:?}"; shift 2 ;;
     --mirror) MIRROR="${2:?}"; shift 2 ;;
+    --prebuilt) PREBUILT="$PUBLISHED"; shift ;;
+    --image) PREBUILT="${2:?}"; shift 2 ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
     -h|--help) usage 0 ;;
@@ -55,6 +62,10 @@ done
 [[ "$(uname -s)" == Linux ]] || die "this installer is for Linux servers (on Windows, use a Codespace or WSL2)"
 [[ $EUID -eq 0 ]] || die "please run with sudo: sudo $0 $*"
 [[ "$PORT" =~ ^[0-9]{2,5}$ ]] || die "--port must be a number"
+if [[ -n "$PREBUILT" ]]; then
+  [[ "$PREBUILT" =~ ^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$ ]] \
+    || die "--image must be an image name like ghcr.io/szeelabs/cyberlab:main"
+fi
 if [[ -n "$DOMAIN" ]]; then
   [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || die "--domain must be a plain host name like lab.example.org"
   [[ -n "$SUPABASE_URL" && -n "$SUPABASE_KEY" ]] \
@@ -103,16 +114,21 @@ pull_name() { # docker.io/library/x -> mirror/library/x when a mirror is set
 }
 
 # ------------------------------------------------------------------ build
-say "Building CyberLab (the first time takes a few minutes)"
-BUILD_ARGS=()
-if [[ -n "$MIRROR" ]]; then
+if [[ -n "$PREBUILT" ]]; then
+  say "Downloading the ready-made CyberLab image ($PREBUILT)"
+  if ! docker pull -q "$PREBUILT" >/dev/null 2>&1; then
+    docker image inspect "$PREBUILT" >/dev/null 2>&1 \
+      || die "could not download $PREBUILT (check the name and the internet connection, or run without --prebuilt to build it here)"
+    say "Not downloadable right now; using the copy already on this server"
+  fi
+  IMAGE="$PREBUILT"
+else
+  say "Building CyberLab (the first time takes a few minutes)"
+  BUILD_ARGS=()
   # Base images through the mirror, to avoid Docker Hub's download limits.
-  sed -e "s#^FROM node:#FROM $MIRROR/library/node:#" -e "s#^FROM python:#FROM $MIRROR/library/python:#" \
-    "$ROOT/Dockerfile" > "$ROOT/.Dockerfile.mirror"
-  BUILD_ARGS=(-f "$ROOT/.Dockerfile.mirror")
+  [[ -n "$MIRROR" ]] && BUILD_ARGS=(--build-arg "BASE=$MIRROR/library")
+  docker build -q "${BUILD_ARGS[@]}" -t "$IMAGE" "$ROOT" >/dev/null
 fi
-docker build -q "${BUILD_ARGS[@]}" -t "$IMAGE" "$ROOT" >/dev/null
-rm -f "$ROOT/.Dockerfile.mirror"
 
 # ------------------------------------------------------------------ settings
 mkdir -p "$CONF_DIR"

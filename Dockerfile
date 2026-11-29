@@ -1,7 +1,12 @@
-# CyberLab's control plane (API + web app) as one image. Built locally by
+# CyberLab's control plane (API + web app) as one image. Published as
+# ghcr.io/szeelabs/cyberlab by .github/workflows/image.yml, or built locally by
 # scripts/install.sh; it starts lab machines through the host's Docker Engine.
+#
+# BASE: where the official base images come from, e.g. --build-arg BASE=mirror.gcr.io/library
+# to avoid Docker Hub's download limits.
+ARG BASE=docker.io/library
 
-FROM node:22-slim AS web
+FROM ${BASE}/node:22-slim AS web
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -9,7 +14,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.13-slim
+FROM ${BASE}/python:3.13-slim
 # docker CLI: CyberLab drives the host's Docker Engine through the mounted socket.
 # openssh-client: for running lab machines on another server (ssh:// Docker hosts).
 RUN apt-get update \
@@ -28,6 +33,10 @@ ENV CYBERLAB_REGISTRY_DIR=/opt/cyberlab/registry \
     CYBERLAB_SNAPSHOT_DIR=/data/snapshots \
     CYBERLAB_EXECUTION_PROVIDER=docker \
     PYTHONDONTWRITEBYTECODE=1
+LABEL org.opencontainers.image.title="CyberLab" \
+      org.opencontainers.image.description="Open-source virtual cybersecurity universe: labs and Linux machines in the browser" \
+      org.opencontainers.image.source="https://github.com/szeelabs/Cyberlab" \
+      org.opencontainers.image.licenses="MIT"
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

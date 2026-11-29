@@ -461,6 +461,13 @@ jobs:
         run: |
           sudo ./scripts/install.sh --mirror mirror.gcr.io
           curl -fsS http://127.0.0.1:8000/v1/workspaces | grep -q linux-first-steps
+      - name: An image given with --image is used instead of building (data kept)
+        run: |
+          sudo docker tag cyberlab:local cyberlab:given
+          sudo ./scripts/install.sh --image cyberlab:given
+          test "$(sudo docker inspect -f '{{.Config.Image}}' cyberlab)" = cyberlab:given
+          curl -fsS http://127.0.0.1:8000/v1/workspaces | grep -q linux-first-steps
+          ! sudo ./scripts/install.sh --image 'not a valid name!'
       - name: Public mode (HTTPS through Caddy, sign-in required)
         run: |
           sudo ./scripts/install.sh --mirror mirror.gcr.io --domain localhost \

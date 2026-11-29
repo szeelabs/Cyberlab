@@ -11,6 +11,10 @@ heading matches the pushed tag.
   with sudo when needed).
 
 ### Added
+- A ready-made CyberLab image, `ghcr.io/szeelabs/cyberlab` (amd64 and arm64), published from
+  `main`: `sudo ./scripts/install.sh --prebuilt` downloads it instead of building, and
+  `./scripts/dev.sh --image` runs it in a Codespace. `dev.sh` uses it by itself when Python's
+  packages can't be downloaded.
 - Change the snapshot encryption key safely: old keys stay readable, and
   `cyberlab snapshots rekey` moves every snapshot to the new key (and encrypts snapshots
   taken before encryption was turned on).
