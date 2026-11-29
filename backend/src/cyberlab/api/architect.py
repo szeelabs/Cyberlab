@@ -25,6 +25,10 @@ DESCRIPTIONS = {
         "Claude (Anthropic API). Your description is sent to Anthropic, and each draft "
         "costs money on your Anthropic account."
     ),
+    "openai-compatible": (
+        "An AI model through an OpenAI-compatible service (for example Ollama on your own "
+        "server: free, and your description never leaves it)."
+    ),
 }
 
 
@@ -54,9 +58,11 @@ def ai_status(
         "provider": model.name,
         "connected": True,
         "status": "READY",
-        "model": settings.ai_model if model.name == "anthropic" else None,
+        "model": settings.ai_model if model.name in ("anthropic", "openai-compatible") else None,
         "detail": DESCRIPTIONS.get(model.name, ""),
-        "paid": model.name == "anthropic",
+        # A local model (Ollama) is free; a hosted one with a key usually costs money.
+        "paid": model.name == "anthropic"
+        or (model.name == "openai-compatible" and settings.ai_api_key is not None),
     }
 
 

@@ -6,6 +6,7 @@ All settings come from environment variables prefixed ``CYBERLAB_`` (or a local
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -128,9 +129,13 @@ class Settings(BaseSettings):
     # --- AI Lab Architect ------------------------------------------------------
     # rules = built-in keyword planner (free, offline, no AI); anthropic = Claude (paid,
     # needs a key and CYBERLAB_ALLOW_PAID_PROVIDERS=true); off = disabled.
-    ai_provider: Literal["off", "rules", "anthropic"] = "rules"
+    ai_provider: Literal["off", "rules", "anthropic", "openai-compatible"] = "rules"
+    # openai-compatible: e.g. http://localhost:11434/v1 for Ollama (free, on your server)
+    ai_base_url: str | None = Field(default=None, pattern=r"^https?://[^\s/$.?#].[^\s]*$")
     ai_api_key: SecretStr | None = None  # never commit it; set it in .env
-    ai_model: str = Field(default="claude-opus-5-5", pattern=r"^[a-z0-9][a-z0-9.-]{1,63}$")
+    ai_model: str = Field(
+        default="claude-opus-5-5", pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{1,127}$"
+    )
     ai_timeout_seconds: float = Field(default=120, gt=0, le=600)
 
     # --- Browser terminal ----------------------------------------------------
@@ -201,6 +206,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "The Anthropic API is a paid service: set CYBERLAB_ALLOW_PAID_PROVIDERS=true "
                     "to allow it, or use CYBERLAB_AI_PROVIDER=rules (free, no AI)"
+                )
+        if self.ai_provider == "openai-compatible":
+            if not self.ai_base_url:
+                raise ValueError(
+                    "CYBERLAB_AI_PROVIDER=openai-compatible needs CYBERLAB_AI_BASE_URL "
+                    "(for Ollama: http://localhost:11434/v1)"
+                )
+            local = re.match(
+                r"^http://(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+)(:\d+)?/",
+                self.ai_base_url + "/",
+            )
+            if self.ai_base_url.startswith("http://") and not local:
+                raise ValueError("CYBERLAB_AI_BASE_URL must use https unless it is on this server")
+            if self.ai_api_key is not None and not self.allow_paid_providers:
+                raise ValueError(
+                    "An AI service that needs a key is usually paid: set "
+                    "CYBERLAB_ALLOW_PAID_PROVIDERS=true to allow it, or leave CYBERLAB_AI_API_KEY "
+                    "empty for a free local model (Ollama)"
                 )
         if self.environment == "production" and "*" in self.cors_origins:
             raise ValueError("Wildcard CORS origin is not allowed in production")

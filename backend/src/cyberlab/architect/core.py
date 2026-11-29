@@ -385,6 +385,16 @@ def build_model(settings: Settings, registry: Registry) -> ArchitectModel | None
             model=settings.ai_model,
             timeout=settings.ai_timeout_seconds,
         )
+    if settings.ai_provider == "openai-compatible":
+        from cyberlab.architect.openai_compatible import OpenAICompatibleModel
+
+        assert settings.ai_base_url is not None  # enforced by Settings
+        return OpenAICompatibleModel(
+            base_url=settings.ai_base_url,
+            model=settings.ai_model,
+            api_key=settings.ai_api_key.get_secret_value() if settings.ai_api_key else None,
+            timeout=settings.ai_timeout_seconds,
+        )
     from cyberlab.architect.rules import RulesModel
 
     return RulesModel(registry)

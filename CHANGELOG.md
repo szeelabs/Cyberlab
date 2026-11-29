@@ -6,6 +6,8 @@ heading matches the pushed tag.
 
 ## [Unreleased]
 ### Added
+- A free AI helper on your own server: "Describe your lab" can use Ollama (or any
+  OpenAI-compatible service) with `CYBERLAB_AI_PROVIDER=openai-compatible`.
 - Sign in with GitHub, Google, GitLab or Microsoft: a button appears for each provider
   turned on in your Supabase project.
 - Automatic snapshots: `snapshotPolicy: on-stop` (after every stop) and `daily`, keeping
