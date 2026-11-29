@@ -55,8 +55,16 @@ if ! "$PY" -c 'import cyberlab, uvicorn' 2>/dev/null; then
   PY="$VENV/bin/python"
   if ! "$PY" -c 'import cyberlab, uvicorn' 2>/dev/null; then
     say "Installing the CyberLab backend (Python, about a minute the first time)"
-    "$PY" -m pip install --quiet --upgrade pip
-    "$PY" -m pip install --quiet -e "$ROOT/backend"
+    # Slow networks: wait longer than pip's 15 s and retry more before giving up.
+    export PIP_DEFAULT_TIMEOUT="${PIP_DEFAULT_TIMEOUT:-60}" PIP_RETRIES="${PIP_RETRIES:-10}"
+    "$PY" -m pip install --quiet --upgrade pip || true  # the bundled pip also works
+    if ! "$PY" -m pip install --quiet -e "$ROOT/backend"; then
+      echo >&2
+      echo "Could not download CyberLab's Python packages (pypi.org didn't answer in time)." >&2
+      echo "Check the connection:  curl -sS -m 30 -o /dev/null -w '%{http_code}\\n' https://pypi.org/simple/pip/" >&2
+      echo "Then try again with more patience:  PIP_DEFAULT_TIMEOUT=120 ./scripts/dev.sh" >&2
+      exit 1
+    fi
   fi
 fi
 
