@@ -157,3 +157,35 @@ describe("forgotten passwords", () => {
     );
   });
 });
+
+describe("sign in with GitHub, Google...", () => {
+  it("offers only the providers the project turned on", async () => {
+    const calls: Call[] = [];
+    const ids = await import("./auth").then((m) =>
+      m.enabledProviders(cfg, fakeFetch(200, { external: { github: true, google: false, email: true, apple: true } }, calls)),
+    );
+    expect(ids).toEqual(["github"]); // unknown providers (apple) are not offered
+    expect(calls[0].url).toBe("https://abc.supabase.co/auth/v1/settings");
+    expect((calls[0].init.headers as Record<string, string>).apikey).toBe("sb_publishable_x");
+  });
+
+  it("falls back to email only when the settings can't be read", async () => {
+    const m = await import("./auth");
+    expect(await m.enabledProviders(cfg, fakeFetch(500, {}))).toEqual([]);
+    expect(await m.enabledProviders({ ...cfg, url: null }, fakeFetch(200, { external: { github: true } }))).toEqual([]);
+  });
+
+  it("sends the browser to Supabase and back to this CyberLab", async () => {
+    const m = await import("./auth");
+    expect(m.providerSignInUrl(cfg, "github", "https://lab.example.org/app/")).toBe(
+      "https://abc.supabase.co/auth/v1/authorize?provider=github&redirect_to=https%3A%2F%2Flab.example.org%2Fapp%2F",
+    );
+  });
+
+  it("the provider's return link becomes a session", async () => {
+    const m = await import("./auth");
+    const r = await m.readAuthRedirect(cfg, "#access_token=at-gh&refresh_token=rt-gh&expires_in=3600&token_type=bearer", fakeFetch(200, { email: "dev@example.com" }));
+    expect(r?.kind).toBe("session");
+    expect(r && r.kind === "session" && r.session.email).toBe("dev@example.com");
+  });
+});

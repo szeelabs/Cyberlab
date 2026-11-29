@@ -76,9 +76,17 @@ class LocalSnapshotStore:
 class EncryptedSnapshotStore:
     """Wraps any store: data is encrypted before ``put`` and verified on ``get``."""
 
-    def __init__(self, inner: SnapshotStore, key: bytes, workdir: Path) -> None:
+    def __init__(
+        self,
+        inner: SnapshotStore,
+        key: bytes,
+        workdir: Path,
+        old_keys: list[bytes] | tuple[bytes, ...] = (),
+    ) -> None:
         self.inner = inner
         self._key = key
+        # Earlier keys, still accepted for reading while ``cyberlab snapshots rekey`` runs.
+        self._old_keys = tuple(old_keys)
         self._workdir = Path(workdir)
         self._workdir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.name = f"{inner.name}+aes256gcm"
@@ -100,6 +108,22 @@ class EncryptedSnapshotStore:
         finally:
             tmp.unlink(missing_ok=True)
 
+    def key_for(self, encrypted: Path) -> bytes:
+        """The current or an old key matching the file's header (else the current key, which
+        then fails with a clear message)."""
+        from cyberlab.storage.crypto import file_key_id, key_id
+
+        found = file_key_id(encrypted)
+        for k in (self._key, *self._old_keys):
+            if found == key_id(k):
+                return k
+        return self._key
+
+    def is_current(self, encrypted: Path) -> bool:
+        from cyberlab.storage.crypto import file_key_id, key_id
+
+        return file_key_id(encrypted) == key_id(self._key)
+
     def get(self, key: str, destination: Path) -> None:
         from cyberlab.storage.crypto import DecryptionError, decrypt_file
 
@@ -107,7 +131,7 @@ class EncryptedSnapshotStore:
         try:
             self.inner.get(key, tmp)
             try:
-                decrypt_file(self._key, tmp, destination)
+                decrypt_file(self.key_for(tmp), tmp, destination)
             except DecryptionError as exc:
                 raise StorageError(str(exc)) from exc
         finally:
@@ -228,4 +252,6 @@ def build_store(settings) -> SnapshotStore:
     from cyberlab.storage.crypto import parse_key
 
     key = parse_key(settings.snapshot_encryption_key.get_secret_value())
-    return EncryptedSnapshotStore(inner, key, Path(settings.snapshot_dir) / ".tmp")
+    old = settings.snapshot_old_encryption_keys
+    old_keys = [parse_key(k) for k in old.get_secret_value().split(",") if k.strip()] if old else []
+    return EncryptedSnapshotStore(inner, key, Path(settings.snapshot_dir) / ".tmp", old_keys)

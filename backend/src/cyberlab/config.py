@@ -6,6 +6,7 @@ All settings come from environment variables prefixed ``CYBERLAB_`` (or a local
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -83,6 +84,9 @@ class Settings(BaseSettings):
     # 32-byte key (base64 or hex). When set, snapshots are encrypted (AES-256-GCM) before
     # they are stored. Required for S3. Generate one: python -m cyberlab.storage.keygen
     snapshot_encryption_key: SecretStr | None = None
+    # Earlier keys (comma-separated), still readable during a key change; see
+    # `cyberlab snapshots rekey`. Remove them once rekey reports everything done.
+    snapshot_old_encryption_keys: SecretStr | None = None
     s3_bucket: str | None = None
     s3_prefix: str = "cyberlab-snapshots"
     s3_endpoint_url: str | None = None  # e.g. https://<account>.r2.cloudflarestorage.com
@@ -121,6 +125,8 @@ class Settings(BaseSettings):
     # --- Resource intelligence ---------------------------------------------------
     # How often the reaper enforces idle timeouts, TTLs and ephemeral cleanup. 0 = off.
     reaper_interval_seconds: int = Field(default=60, ge=0)
+    # How often running machines' /workspace is measured against storageGiB (0: never).
+    storage_check_interval_seconds: int = Field(default=600, ge=0)
     # API requests per client per minute (0 = no limit), with short bursts allowed.
     rate_limit_per_minute: int = Field(default=300, ge=0)
     rate_limit_burst: int = Field(default=60, ge=1)
@@ -128,9 +134,13 @@ class Settings(BaseSettings):
     # --- AI Lab Architect ------------------------------------------------------
     # rules = built-in keyword planner (free, offline, no AI); anthropic = Claude (paid,
     # needs a key and CYBERLAB_ALLOW_PAID_PROVIDERS=true); off = disabled.
-    ai_provider: Literal["off", "rules", "anthropic"] = "rules"
+    ai_provider: Literal["off", "rules", "anthropic", "openai-compatible"] = "rules"
+    # openai-compatible: e.g. http://localhost:11434/v1 for Ollama (free, on your server)
+    ai_base_url: str | None = Field(default=None, pattern=r"^https?://[^\s/$.?#].[^\s]*$")
     ai_api_key: SecretStr | None = None  # never commit it; set it in .env
-    ai_model: str = Field(default="claude-opus-5-5", pattern=r"^[a-z0-9][a-z0-9.-]{1,63}$")
+    ai_model: str = Field(
+        default="claude-opus-5-5", pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{1,127}$"
+    )
     ai_timeout_seconds: float = Field(default=120, gt=0, le=600)
 
     # --- Browser terminal ----------------------------------------------------
@@ -190,6 +200,23 @@ class Settings(BaseSettings):
             from cyberlab.storage.crypto import parse_key
 
             parse_key(self.snapshot_encryption_key.get_secret_value())  # fail fast if malformed
+        if self.snapshot_old_encryption_keys is not None:
+            if self.snapshot_encryption_key is None:
+                raise ValueError(
+                    "CYBERLAB_SNAPSHOT_OLD_ENCRYPTION_KEYS needs CYBERLAB_SNAPSHOT_ENCRYPTION_KEY "
+                    "(the new key)"
+                )
+            from cyberlab.storage.crypto import parse_key
+
+            for k in self.snapshot_old_encryption_keys.get_secret_value().split(","):
+                if k.strip():
+                    try:
+                        parse_key(k)
+                    except ValueError:
+                        raise ValueError(
+                            "CYBERLAB_SNAPSHOT_OLD_ENCRYPTION_KEYS: every key must be 32 bytes, "
+                            "as base64 or 64 hex characters, separated by commas"
+                        ) from None
         if self.environment == "production" and self.vm_media_allow_private:
             raise ValueError("CYBERLAB_VM_MEDIA_ALLOW_PRIVATE is not allowed in production")
         if self.environment == "production" and self.egress_allow_private:
@@ -201,6 +228,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "The Anthropic API is a paid service: set CYBERLAB_ALLOW_PAID_PROVIDERS=true "
                     "to allow it, or use CYBERLAB_AI_PROVIDER=rules (free, no AI)"
+                )
+        if self.ai_provider == "openai-compatible":
+            if not self.ai_base_url:
+                raise ValueError(
+                    "CYBERLAB_AI_PROVIDER=openai-compatible needs CYBERLAB_AI_BASE_URL "
+                    "(for Ollama: http://localhost:11434/v1)"
+                )
+            local = re.match(
+                r"^http://(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+)(:\d+)?/",
+                self.ai_base_url + "/",
+            )
+            if self.ai_base_url.startswith("http://") and not local:
+                raise ValueError("CYBERLAB_AI_BASE_URL must use https unless it is on this server")
+            if self.ai_api_key is not None and not self.allow_paid_providers:
+                raise ValueError(
+                    "An AI service that needs a key is usually paid: set "
+                    "CYBERLAB_ALLOW_PAID_PROVIDERS=true to allow it, or leave CYBERLAB_AI_API_KEY "
+                    "empty for a free local model (Ollama)"
                 )
         if self.environment == "production" and "*" in self.cors_origins:
             raise ValueError("Wildcard CORS origin is not allowed in production")

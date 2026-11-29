@@ -529,6 +529,14 @@ test.describe("real sign-in (Supabase Auth stand-in, ES256 tokens)", () => {
     await form.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByLabel("Signed in as")).toHaveText(email);
 
+    // Sign in with GitHub: only enabled providers are offered; the round trip signs in.
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Continue with GitHub" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Continue with GitHub" }).click();
+    await expect(page.getByLabel("Signed in as")).toHaveText("octocat@example.com");
+    expect(page.url()).not.toContain("access_token");
+
     // An expired link explains itself instead of failing silently.
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.goto(`${app}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`);

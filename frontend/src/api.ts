@@ -40,6 +40,8 @@ export type Environment = {
   /** Set for full virtual machines (QEMU/KVM booting an ISO). */
   vm: { boot: string; diskGiB: number } | null;
   image: string | null;
+  /** The last measurement of /workspace against the machine's storage limit. */
+  resources?: { storage?: { usedBytes: number; limitBytes: number; over: boolean } };
   lastActivityAt: string | null;
   expiresAt: string | null;
   createdAt: string;

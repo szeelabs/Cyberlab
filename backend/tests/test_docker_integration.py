@@ -865,7 +865,12 @@ def test_intermediate_and_advanced_labs_end_to_end(client):
             "sleep 0.5; done"
         )
         assert "unreachable" in run("curl -s -m 3 http://vault/ || echo unreachable")
-        home = run('curl -s "http://jump/preview?url=http://vault/"')
+        # vault answers once its practice program has read its config; give it a moment
+        home = run(
+            "for i in $(seq 1 60); do "
+            'out=$(curl -s "http://jump/preview?url=http://vault/"); '
+            'case "$out" in *"CL{"*) echo "$out"; break;; esac; sleep 0.5; done'
+        )
         found = run(
             'for p in $(seq 8000 8099); do echo -n "$p "; '
             'curl -s "http://jump/preview?url=http://vault:$p/" | head -1; done '
@@ -928,7 +933,8 @@ spec:
         ).json()
         assert "f" in [e["name"] for e in r["entries"]]
         if level == "sandbox":
-            code, msg = sh(name, "dmesg 2>/dev/null | head -3 || true")
+            # gVisor's own boot messages, unless dmesg is closed to normal users (then it fails)
+            code, msg = sh(name, 'out=$(dmesg 2>/dev/null) || exit 1; echo "$out" | head -3')
             assert "gvisor" in msg.lower() or code != 0
     finally:
         destroy_all(client, ws, [env])
@@ -1107,3 +1113,26 @@ def test_network_segments_isolate_and_a_pivot_bridges_them(client):
         destroy_all(client, ws, envs)
     left = docker("network", "ls", "--format", "{{.Name}}").stdout
     assert "-lab-dmz" not in left and "-lab-internal" not in left, left
+
+
+def test_storage_limit_on_real_container(client):
+    """A machine that writes far past its storageGiB is measured and stopped."""
+    from cyberlab.diskwatch import check_once
+
+    small = LAB.replace("lab-pair", "it-disk").split("    - {name: beta")[0]
+    ws, (env,) = provision(client, small, "it-disk")  # storageGiB: 1
+    name = env["resources"]["container"]
+    app = client.app
+    try:
+        with app.state.db.new_session() as db:
+            (c,) = check_once(db, app.state.provider)
+        assert c.action == "ok" and c.used_bytes < 50 * 1024**2
+        rc, out = sh(name, "head -c 1300M /dev/zero > /workspace/big.bin && echo done")
+        assert "done" in out, out
+        with app.state.db.new_session() as db:
+            (c,) = check_once(db, app.state.provider)
+        assert c.used_bytes >= 1300 * 1024**2 and c.action == "stop", c
+        r = client.get(f"/v1/workspaces/{ws}/environments", headers=auth()).json()
+        assert r[0]["state"] == "stopped" and "limit" in r[0]["lastError"]
+    finally:
+        destroy_all(client, ws, [env])

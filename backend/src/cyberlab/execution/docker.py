@@ -844,6 +844,15 @@ class DockerAdapter:
             return self._run(args, timeout, binary=True)
         return self._run(args, timeout)
 
+    def workspace_usage(self, provider_ref: str) -> int:
+        """Bytes used on disk by the machine's /workspace (measured inside it)."""
+        res = self._exec(provider_ref, "du", "-sxk", "/workspace", timeout=120)
+        first = res.stdout.split()[:1]
+        if not first or not first[0].isdigit():
+            # du still prints a total when it can't read some folders (returncode 1)
+            raise ProviderError(f"could not measure /workspace: {res.stderr.strip()[:200]}")
+        return int(first[0]) * 1024
+
     def list_files(self, provider_ref: str, path: str, limit: int = 1000) -> list[dict]:
         res = self._exec(
             provider_ref,

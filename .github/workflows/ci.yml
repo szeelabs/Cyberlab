@@ -334,6 +334,36 @@ jobs:
           cyberlab db upgrade
           cyberlab db current
 
+  local-ai:
+    # The free AI helper against a real Ollama server with a small model.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: backend
+    services:
+      ollama:
+        image: ollama/ollama:0.12.6
+        ports: ["11434:11434"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e '.[dev]'
+      - name: Download a small model
+        run: |
+          for i in $(seq 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          curl -sf http://localhost:11434/api/pull -d '{"model": "qwen2.5:1.5b", "stream": false}'
+      - name: Draft a lab with the real model
+        env:
+          CYBERLAB_TEST_OLLAMA_URL: http://localhost:11434/v1
+          CYBERLAB_TEST_OLLAMA_MODEL: qwen2.5:1.5b
+        run: pytest tests/test_ai_local.py -v -k real_ollama
+
   docker-over-ssh:
     # The same real-Docker tests, but CyberLab reaches the engine through ssh:// as it would
     # on a user-owned server.

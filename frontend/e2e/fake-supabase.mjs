@@ -57,6 +57,18 @@ createServer(async (req, res) => {
     u.confirmed = true;
     return send(200, {});
   }
+  if (url.pathname === "/auth/v1/settings")
+    return send(200, { external: { email: true, github: true, google: false } });
+  if (url.pathname === "/auth/v1/authorize") {
+    // Stand-in for "sign in at GitHub, then come back": signs in a GitHub user at once.
+    if (url.searchParams.get("provider") !== "github") return send(400, { msg: "provider not enabled" });
+    const email = "octocat@example.com";
+    if (!users.has(email)) users.set(email, { id: randomUUID(), password: randomUUID(), confirmed: true });
+    const s = session(email);
+    const back = url.searchParams.get("redirect_to") ?? base;
+    res.writeHead(302, { Location: `${back}#access_token=${s.access_token}&expires_in=3600&refresh_token=${s.refresh_token}&token_type=bearer` });
+    return res.end();
+  }
   if (url.pathname === "/__reset_link") {
     // test helper: the link inside the password-reset email
     const link = resetLinks.get(url.searchParams.get("email"));

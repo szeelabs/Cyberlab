@@ -176,11 +176,14 @@ def add_media(
             part = f"/workspace/{boot}.part"
             adapter.write_file_from_path(ref, part, tmp)
             adapter.rename_file(ref, part, f"/workspace/{boot}")
-            job.update(state="ready", sha256=digest)
+            final = {"state": "ready", "sha256": digest}
         except (ProviderError, OSError) as exc:
-            job.update(state="failed", error=str(exc))
+            final = {"state": "failed", "error": str(exc)}
         finally:
             os.unlink(tmp)
+        # Audit first, then publish the outcome: whoever sees "ready" or "failed" also
+        # finds the record.
+        try:
             with database.new_session() as s:
                 record_audit(
                     s,
@@ -188,9 +191,11 @@ def add_media(
                     action="vm.media.finish",
                     target_type="environment",
                     target_id=env_id_,
-                    detail={"host": host, "state": job["state"], "sha256": job["sha256"]},
+                    detail={"host": host, "state": final["state"], "sha256": final.get("sha256")},
                 )
                 s.commit()
+        finally:
+            job.update(final)
 
     threading.Thread(target=run, name=f"vm-media-{rec.id}", daemon=True).start()
     return {"environment": rec.name} | _public(job)
