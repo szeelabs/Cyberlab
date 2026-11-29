@@ -180,3 +180,32 @@ export async function updatePassword(cfg: AuthConfig, password: string, f: Fetch
   if (!current) throw new AuthError("Your reset link has expired. Ask for a new one.");
   await call(cfg, "user", { password }, f, current.accessToken, "PUT");
 }
+
+/** Sign-in providers CyberLab can offer, in display order. */
+export const PROVIDERS = [
+  { id: "github", label: "GitHub" },
+  { id: "google", label: "Google" },
+  { id: "gitlab", label: "GitLab" },
+  { id: "azure", label: "Microsoft" },
+] as const;
+export type ProviderId = (typeof PROVIDERS)[number]["id"];
+
+/** Which providers the Supabase project has turned on (its public settings). Never throws:
+ * without an answer, only email sign-in is shown. */
+export async function enabledProviders(cfg: AuthConfig, f: Fetch = fetch): Promise<ProviderId[]> {
+  if (!cfg.url || !cfg.publishableKey) return [];
+  try {
+    const res = await f(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.publishableKey } });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { external?: Record<string, unknown> };
+    return PROVIDERS.map((p) => p.id).filter((id) => data.external?.[id] === true);
+  } catch {
+    return [];
+  }
+}
+
+/** Where to send the browser to sign in with a provider; it comes back with tokens in the
+ * address, which readAuthRedirect turns into a session. */
+export function providerSignInUrl(cfg: AuthConfig, provider: ProviderId, returnTo: string): string {
+  return `${cfg.url}/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${encodeURIComponent(returnTo)}`;
+}

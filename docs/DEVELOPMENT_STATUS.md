@@ -212,7 +212,8 @@ destroyed: creating the environments again from the manifest starts without them
 | Web app | Sign-in screen (email + password), create account (with the email-confirmation message), plain-language errors, automatic token refresh shortly before expiry, back to sign-in on a revoked session or any 401, signed-in email and Sign out in the header. Talks to Supabase's REST API directly (no extra library). Development mode is unchanged | `src/auth.ts`, `src/pages/SignIn.tsx`, `src/App.tsx` |
 | Tests | Backend: ES256 tokens checked through a real local JWKS server: valid token, wrong issuer, wrong audience, expired, other key, unknown key id, `alg: none`, and a hand-forged HS256 token using the public key; settings guards; the public config; the real project's key list. Web: 8 unit tests (incl. the real Supabase error format). Browser: a stand-in for Supabase signing real ES256 tokens and a second CyberLab in JWT mode: wrong password, create account, "confirm your email", confirm, sign in, create a workspace, reload, sign out, API refuses without a token | `tests/test_supabase_auth.py`, `src/auth.test.ts`, `e2e/fake-supabase.mjs`, `e2e/app.spec.ts` |
 | Forgotten passwords | **Forgot password?** on the sign-in screen sends a Supabase reset email back to this CyberLab; the link opens **Choose a new password** (token checked with Supabase first, then removed from the address; works in a new tab or one already open); mismatched passwords, reused passwords and expired links get plain messages. Browser test: request, follow the link, set the password, old one refused, new one works, expired link explained | `src/auth.ts`, `src/pages/ResetPassword.tsx`, `src/pages/SignIn.tsx`, `src/App.tsx`, `e2e/fake-supabase.mjs` |
-| Guide | Turning it on, Site URL and Redirect URLs for email links, forgotten passwords, free-plan email limits | `docs/guides/sign-in.md` |
+| Other sign-in providers | "Continue with GitHub / Google / GitLab / Microsoft" for each provider turned on in the Supabase project (read from its public `/auth/v1/settings`; none shown if unreadable); the browser goes to Supabase and returns with tokens, which are checked and removed from the address like a reset link. Tested with the Supabase stand-in (offered only when enabled, round trip signs in); **not tested with real GitHub/Google** (needs the owner to register an OAuth app) | `src/auth.ts`, `src/pages/SignIn.tsx`, `e2e/fake-supabase.mjs` |
+| Guide | Turning it on, Site URL and Redirect URLs for email links, forgotten passwords, other providers, free-plan email limits | `docs/guides/sign-in.md` |
 
 The user's Supabase project is connected to Claude (connector) and its address and public key
 are known; they are **not** committed to the repository (each CyberLab owner sets their own).
@@ -315,7 +316,6 @@ are known; they are **not** committed to the repository (each CyberLab owner set
 | Storage size limits (`storageGiB` is validated but not enforced by Docker) | 3 |
 | Encryption key rotation | 3-4 |
 | AI Lab Architect extras: other model providers (OpenAI-compatible, Ollama); reading program logs inside machines; scoring Claude on the evaluation set (needs a key) | 5 |
-| Sign-in providers other than email (GitHub, Google) | 6 |
 | Remote desktop extras: resizing the screen to the browser, sound, a fuller desktop (panel, file manager) | 6 |
 | Container images published to a registry (ghcr.io; the installer builds locally instead); a project website; a public demo | 7 |
 | An AI security pack | later |

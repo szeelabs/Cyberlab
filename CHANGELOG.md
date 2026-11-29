@@ -6,6 +6,8 @@ heading matches the pushed tag.
 
 ## [Unreleased]
 ### Added
+- Sign in with GitHub, Google, GitLab or Microsoft: a button appears for each provider
+  turned on in your Supabase project.
 - Automatic snapshots: `snapshotPolicy: on-stop` (after every stop) and `daily`, keeping
   the newest three automatic ones and never touching your own.
 - Labs and machines start in the background: the page answers at once and shows each step

@@ -1,6 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { AuthError, requestPasswordReset, signIn, signUp, type AuthConfig, type Session } from "../auth";
+import {
+  AuthError,
+  enabledProviders,
+  PROVIDERS,
+  providerSignInUrl,
+  requestPasswordReset,
+  signIn,
+  signUp,
+  type AuthConfig,
+  type ProviderId,
+  type Session,
+} from "../auth";
 
 type Props = { cfg: AuthConfig; onSignedIn: (s: Session) => void; initialError?: string | null };
 
@@ -12,6 +23,12 @@ export function SignIn({ cfg, onSignedIn, initialError = null }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
+  const [providers, setProviders] = useState<ProviderId[]>([]);
+
+  useEffect(() => {
+    void enabledProviders(cfg).then(setProviders);
+  }, [cfg]);
+  const here = `${window.location.origin}${window.location.pathname}`;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,6 +87,16 @@ export function SignIn({ cfg, onSignedIn, initialError = null }: Props) {
             {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
           </button>
         </form>
+        {mode !== "forgot" && providers.length > 0 && (
+          <div style={{ display: "grid", gap: 8 }} aria-label="Other ways to sign in">
+            <div className="muted small" style={{ textAlign: "center" }}>or</div>
+            {PROVIDERS.filter((p) => providers.includes(p.id)).map((p) => (
+              <a key={p.id} className="button" href={providerSignInUrl(cfg, p.id, here)}>
+                Continue with {p.label}
+              </a>
+            ))}
+          </div>
+        )}
         {error && <div className="notice error" role="alert">{error}</div>}
         {notice && <div className="notice ok" role="status">{notice}</div>}
         <div className="row small">

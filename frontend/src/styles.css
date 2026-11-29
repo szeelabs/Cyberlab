@@ -106,3 +106,4 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--accen
 .progress-bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
 .progress-bar > div { height: 100%; background: var(--accent); }
 .prep { margin: 6px 0; padding-left: 18px; }
+a.button { text-align: center; text-decoration: none; display: block; }

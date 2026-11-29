@@ -47,6 +47,21 @@ an account). The link opens CyberLab on **Choose a new password**; the token in 
 checked with Supabase and then removed from the address bar. Expired or used links say so
 and ask for a new one.
 
+## Sign in with GitHub, Google, GitLab or Microsoft (optional)
+CyberLab shows a **Continue with …** button for every provider you turn on in Supabase, and
+none otherwise. For GitHub, for example:
+1. On GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App**. Homepage:
+   your CyberLab address. **Authorization callback URL**:
+   `https://<your-project>.supabase.co/auth/v1/callback`. Create it, then generate a client
+   secret.
+2. In Supabase: **Authentication → Providers → GitHub**: turn it on and paste the client ID
+   and secret.
+3. Make sure your CyberLab address (`…/app/`) is in **Redirect URLs** (step 3 above).
+
+Reload CyberLab's sign-in screen: **Continue with GitHub** appears. Google, GitLab and
+Microsoft (Azure) work the same way with their own developer consoles. The secrets stay in
+Supabase; CyberLab only needs the two public values.
+
 ## Good to know
 * Supabase's built-in email sender is limited to a few emails per hour on the free plan.
   For more sign-ups, connect your own SMTP in **Authentication → Emails** (free options exist).
