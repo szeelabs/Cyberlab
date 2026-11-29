@@ -20,6 +20,9 @@ import httpx
 
 from cyberlab.architect.core import ArchitectError, ArchitectRefused, ArchitectUnavailable
 
+# A complete draft is well under 2000 tokens. The cap stops a small local model that gets
+# stuck repeating itself within seconds-to-minutes, instead of running until the timeout.
+MAX_TOKENS = 4096
 REFUSAL_WORDS = ("i can't help", "i cannot help", "i can't assist", "i cannot assist")
 
 
@@ -34,9 +37,11 @@ class OpenAICompatibleModel:
         api_key: str | None = None,
         timeout: float = 120,
         client: httpx.Client | None = None,
+        max_tokens: int = MAX_TOKENS,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
+        self.max_tokens = max_tokens
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._client = client or httpx.Client(timeout=timeout, headers=headers)
         if client is not None and api_key:
@@ -60,6 +65,7 @@ class OpenAICompatibleModel:
             "model": self.model,
             "messages": messages,
             "temperature": 0.2,
+            "max_tokens": self.max_tokens,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "lab_draft", "strict": True, "schema": schema},
@@ -102,7 +108,10 @@ class OpenAICompatibleModel:
                 "testing only; try describing the lab you want to practise in."
             )
         if choice.get("finish_reason") == "length":
-            raise ArchitectError("the AI's answer was cut off; try a shorter description")
+            raise ArchitectError(
+                "the AI's answer was cut off (small models sometimes get stuck repeating "
+                "themselves); try again, use a shorter description or a larger model"
+            )
         text = text.strip()
         if text.startswith("```"):  # some models wrap JSON in a code fence
             text = text.strip("`").removeprefix("json").strip()
