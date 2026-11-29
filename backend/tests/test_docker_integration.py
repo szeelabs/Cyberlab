@@ -928,7 +928,8 @@ spec:
         ).json()
         assert "f" in [e["name"] for e in r["entries"]]
         if level == "sandbox":
-            code, msg = sh(name, "dmesg 2>/dev/null | head -3 || true")
+            # gVisor's own boot messages, unless dmesg is closed to normal users (then it fails)
+            code, msg = sh(name, 'out=$(dmesg 2>/dev/null) || exit 1; echo "$out" | head -3')
             assert "gvisor" in msg.lower() or code != 0
     finally:
         destroy_all(client, ws, [env])
